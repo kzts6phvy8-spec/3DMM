@@ -35,7 +35,7 @@ const STARTER_STATEMENT = /^starter-(.+)-st(\d+)$/;
 export function applyRefresh(data: Data, refresh: StarterRefresh): { data: Data; changed: number } {
   const nameToId = new Map<string, string>();
   for (const n of data.nodes) {
-    for (const name of [displayName(n), n.title]) if (!nameToId.has(name)) nameToId.set(name, n.id);
+    for (const name of [displayName(n), n.title, ...n.aliases]) if (!nameToId.has(name)) nameToId.set(name, n.id); // 別名でも探す（初期データを組み立てるときと同じ）
   }
   // 初期セットのキー → その星の、初期セットから入った記述（並び順どおり）
   const byKey = new Map<string, Statement[]>();

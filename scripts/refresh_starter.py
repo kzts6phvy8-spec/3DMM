@@ -15,6 +15,7 @@
       - 壊れた文を手で直した星（src/data/corrections.json にある星）：直した文が崩れた文に戻らないように
       - 記事がなくなった・曖昧さ回避になった・別の記事に転送されるようになった・文が取れない星：人が確かめるため
   - 各端末では、利用者が編集・削除した記述がある星には触れない（applyRefresh.ts）
+  - 体験の種になる文に選び直した星（src/data/curated.json）は差し替えない（記事の冒頭の文ではないため）
   - 手作りの第1・2弾と、第3弾が第1・2弾の星に足した記述（vital.json の extra）は対象外
 """
 import json
@@ -49,6 +50,9 @@ def main():
     data = {p: json.load(open(f"{ROOT}/{p}", encoding="utf-8")) for p in SETS}
     corrections = json.load(open(f"{ROOT}/src/data/corrections.json", encoding="utf-8"))
     corrected = {c["star"] for c in corrections["statements"]} | {c["star"] for c in corrections["summaries"]}
+    # 体験の種になる文に選び直した星（scripts/curate_statements.py）は、冒頭の文に戻さない
+    cp = f"{ROOT}/src/data/curated.json"
+    curated = set(json.load(open(cp, encoding="utf-8"))["stars"]) if os.path.exists(cp) else set()
 
     stars = [s for p in SETS for s in data[p]["stars"] if s.get("wp")]
     articles = fetch_extracts([s["wp"] for s in stars], f"{work}/articles.json")
@@ -60,7 +64,7 @@ def main():
         terms.update(s["aliases"])
     linker = Linker(terms)
 
-    report = {"同じ": 0, "差し替え": 0, "手で直した星": 0, "記事がない・曖昧さ回避": 0, "転送先が変わった": 0, "文が取れない": 0}
+    report = {"同じ": 0, "差し替え": 0, "選び直した星": 0, "手で直した星": 0, "記事がない・曖昧さ回避": 0, "転送先が変わった": 0, "文が取れない": 0}
     held = []  # 人が確かめる星
     entries = []
     for s in stars:
@@ -81,6 +85,9 @@ def main():
         old = [st["text"] for st in s["statements"]]
         if [plain(t) for t in old] == sents and s["summary"] == sents[0]:
             report["同じ"] += 1
+            continue
+        if s["key"] in curated:
+            report["選び直した星"] += 1
             continue
         if s["key"] in corrected:
             report["手で直した星"] += 1
