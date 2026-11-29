@@ -8,6 +8,8 @@ export interface AiBranch {
   reason: string;
   relationType: RelationType;
   sourceUrls: string[];
+  /** 元の言葉とは別の分野への、意外なつながり（1つの結果に1つだけ。2026-11-29 あなたの要望） */
+  bridge: boolean;
 }
 
 export interface AiSearchResult {
@@ -80,6 +82,8 @@ export function normalizeResult(raw: unknown, query: string): AiSearchResult | n
     const type = b.relation_type as RelationType;
     branches.push({
       name,
+      // 別の分野への橋は、最初の1つだけを橋として扱う
+      bridge: b.bridge === true && !branches.some((x) => x.bridge),
       reason: str(b.reason, 200),
       relationType: type in RELATION_TYPES ? type : 'other',
       sourceUrls: urls(b.source_urls),

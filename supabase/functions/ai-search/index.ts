@@ -29,7 +29,7 @@ function publicBody(body: unknown): unknown {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(publicBody(body)), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
-const RELATION_TYPES = ['causal', 'similarity', 'historical', 'opposition', 'application', 'partWhole', 'other'];
+const RELATION_TYPES = ['causal', 'similarity', 'historical', 'opposition', 'application', 'partWhole', 'category', 'place', 'other'];
 const STAR_KINDS = ['person', 'concept', 'event', 'place', 'work', 'term', 'other'];
 
 const urlList = { type: 'array', items: { type: 'string' }, description: '根拠にしたページのURL（Web検索で実際に開いたもの）' };
@@ -68,9 +68,13 @@ const submitTool = {
         items: {
           type: 'object',
           additionalProperties: false,
-          required: ['name', 'reason', 'relation_type', 'source_urls'],
+          required: ['name', 'reason', 'relation_type', 'bridge', 'source_urls'],
           properties: {
             name: { type: 'string', description: '言葉の見出し語（日本語）' },
+            bridge: {
+              type: 'boolean',
+              description: '元の言葉とは別の分野への、意外だが確かなつながりなら true。branches のうち、ちょうど1つだけを true にする',
+            },
             reason: { type: 'string', description: 'なぜつながるかを1文で。例：「オズボーンのチェックリストを、英語の頭文字で7つにまとめたもの」' },
             relation_type: { type: 'string', enum: RELATION_TYPES },
             source_urls: urlList,
@@ -94,7 +98,8 @@ const submitTool = {
 const SYSTEM = `あなたは、日本語の言葉を調べる手伝いをする。利用者は、日常で気になった言葉を調べ、そこから派生する言葉を知っていくことを楽しんでいる。
 - 必ずWeb検索で確かめてから答える。検索で確かめられなかったことは書かない。
 - 記述と枝のそれぞれに、根拠にしたページのURLを付ける。URLは検索結果に実際に出てきたものだけを使う。
-- 枝（branches）は、元の言葉から派生したもの・元になったもの・考えた人・似た手法・対になるものなど、たどると知識が広がる言葉を選ぶ。ありふれた一般語（例：「アイデア」「方法」）は避ける。`;
+- 枝（branches）は、元の言葉から派生したもの・元になったもの・考えた人・似た手法・対になるものなど、たどると知識が広がる言葉を選ぶ。ありふれた一般語（例：「アイデア」「方法」）は避ける。
+- 枝のうち、ちょうど1つは「別の分野への橋」にして bridge を true にする。元の言葉とは違う分野（例：政治→美術、科学→文学、食べ物→歴史、言葉→生き物）で、意外だが検索で確かめられたつながりを選ぶ。理由（reason）には、どう結びつくかを具体的に1文で書く（例：七月革命 →「民衆を導く自由の女神」：「ドラクロワのこの絵は、七月革命の『栄光の三日間』を描いたもの」）。`;
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });

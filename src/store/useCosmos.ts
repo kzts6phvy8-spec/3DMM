@@ -769,6 +769,7 @@ export const useCosmos = create<CosmosState>((set, get) => {
         used.push(best);
         return best;
       };
+      const bridge = result.branches.find((b) => b.bridge);
       result.branches.forEach((b) => {
         let target = findStar(b.name);
         if (target?.id === mainId) return;
@@ -792,14 +793,20 @@ export const useCosmos = create<CosmosState>((set, get) => {
         if (connected(mainId, target.id)) return;
         relations.push({
           id: newId(), sourceNodeId: mainId, targetNodeId: target.id, relationType: b.relationType,
-          explanation: b.reason, explanationKind: b.sourceUrls.length ? 'fact' : 'opinion',
+          // 別の分野への橋は、理由の頭に印を付けて、星の画面で見分けられるようにする
+          explanation: b.bridge ? `✦ 別の分野へ：${b.reason}` : b.reason, explanationKind: b.sourceUrls.length ? 'fact' : 'opinion',
           sourceIds: b.sourceUrls.map(sourceIdOf), createdAt: t,
         });
       });
 
       set({
         nodes, sources, statements, relations,
-        undo: { label: `「${result.title}」をAIで調べて追加しました`, snapshot: before, expiresAt: Date.now() + 8000 },
+        // 別の分野への橋があれば、知らせにも出す（「ここから別の分野へ行ける」と気づけるように）
+        undo: {
+          label: `「${result.title}」をAIで調べて追加しました${bridge ? `（別の分野へ：${bridge.name}）` : ''}`,
+          snapshot: before,
+          expiresAt: Date.now() + 8000,
+        },
       });
       persist();
       return { id: mainId, added, linked };
