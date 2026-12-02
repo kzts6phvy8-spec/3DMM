@@ -1,0 +1,17 @@
+You are helping a Japanese knowledge app ("Knowledge Cosmos"). Each star (encyclopedia entry) currently shows its Wikipedia definition sentence. We want to add up to 2 more sentences that give users a small "aha!" moment — the experience of knowledge connecting. Example of the ideal: for ドラクロワ, "1830年の七月革命に際しては、有名な『民衆を導く自由の女神』を制作している。" (a history topic suddenly links to a famous painting the reader already knows).
+
+Each input line is tab-separated: key, title, category, the current first sentence, then numbered candidate sentences "1) ...", "2) ...", up to 4 (all copied verbatim from the Wikipedia article).
+
+For each star choose 0, 1 or 2 candidates. A good choice:
+- reads on its own, without the previous sentence (no dangling "これ/その/彼/同年" references, no unexplained 'he' that is unclear)
+- tells an episode, origin, surprising fact, influence, or a connection to a DIFFERENT field (art, music, literature, food, science, everyday words, famous places/people) — something a curious general reader would enjoy
+- is not a list of names/dates, not a bibliography/reference line, not overly technical or long-winded (prefer under ~120 characters unless it is excellent), not graphic sexual/violent detail
+- the two chosen sentences should not say the same thing
+Be STRICT. The test: would a curious high-school student reading it on a phone think "へえ！" and want to tap the linked name? Choose a sentence only if it clearly passes.
+- Do NOT choose: definitions or classifications (that is what the first sentence already does), statistics, rules/regulations, technical mechanisms, dry chronology ("X年にYが設立された"), sentences that only make sense to specialists.
+- Usually choose at most 1. Choose 2 only when both are excellent and different.
+- Skip sentences that point back to something not in the sentence: 冒頭で触れている通り, 研究の途中, 年齢差が…, a date without its year ("5月19日、"), "the above" etc.
+- If a sentence starts mid-thought (ところで, 例えば, この〜, 〜であり with an unclear subject), skip it.
+If no candidate is good, choose none ("-"). It is fine to choose none often; quality matters more than quantity.
+
+Output exactly one line per input line: "key<TAB>choice" where choice is "-" or the candidate numbers like "2" or "1,3".
