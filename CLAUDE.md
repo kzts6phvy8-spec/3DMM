@@ -212,6 +212,6 @@ src/
 - 初期セット第4弾の作り直し: `python3 scripts/fetch_vital10k.py <作業フォルダ>` で記事の冒頭を取得し、`python3 scripts/build_vital10k.py <一覧.json> <記事.json> <既存の星の名前.json> src/data/vital10k.json`
 - 初期セット第7弾の作り直し: `node --experimental-strip-types scripts/dump_starter_names.ts > <作業フォルダ>/starter-specs.json` のあと、`python3 scripts/fetch_trivia.py <作業フォルダ>` で記事の冒頭を取得し（1〜2時間。途中から再開できる）、`python3 scripts/build_trivia.py <作業フォルダ> src/data/trivia.json`。分野（カテゴリ）は `scripts/fetch_trivia_cats.py`
 - 初期セットの文の作り直し（半年に1回くらい。まだ一度もしていない）: docs/process/wikipedia-refresh.md の手順。`python3 scripts/refresh_starter.py <作業フォルダ>` で確かめ、`--write` で書き込む
-- 説明文の選び直し（体験の種）: `python3 scripts/curate_statements.py <選んだ文.json> <版の名前> <作業フォルダ>`。選んだ文は記事の本文の文のまま。元データと差し替え一覧（data/refresh/<版>.json）を書く
+- 説明文の選び直し（体験の種）: `python3 scripts/curate_statements.py <選んだ文.json> <版の名前> <作業フォルダ>`。選んだ文は記事の本文の文のまま。元データと差し替え一覧（data/refresh/<版>.json）を書く（選ぶ基準は scripts/curate_rules.txt。2026-12-02に全体へ広げた：版 2026-12-c2、3,850個）
 - 利用者の個人的なメモ（クイズ年表・知識メモ）は、リポジトリが公開されているため置かない（2026-11-21に利用者が決定）
 - 初期セットを増やしたら、`src/store/useCosmos.ts` の `STARTER_FLAG` の版を上げる（使っている端末に1回だけ追加される）
