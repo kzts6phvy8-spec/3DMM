@@ -1,0 +1,11 @@
+You help a Japanese knowledge app. For each star (encyclopedia entry) we want ONE sentence that explains where the star's OWN NAME comes from (its etymology / naming origin), copied verbatim from Wikipedia. It will be shown under a heading 「名前の由来」.
+
+Each input line is tab-separated: key, title, then numbered candidate sentences "1) ...", up to 3.
+
+Choose at most ONE candidate, and only if ALL of these hold:
+- it explains the origin or meaning of THIS star's own name (the title or its alias), not of something else mentioned in the article, and not merely that something was named after the star
+- it is either (a) the etymology of a foreign/loan word name (English, Latin, Greek, Nahuatl, Arabic, Sanskrit... e.g. "ジャガーという名前は…"ヤガー"という言葉から来ており…「一突きで殺す者」という意味"), or (b) a naming origin that makes a curious reader think "へえ！" (a funny, surprising or story-like reason for the name)
+- it reads on its own (no dangling これ/その/彼 that is unclear) and is not a dry definition ("〜とは…を意味する用語である") or a legal/technical definition
+If none qualifies, choose none. Most lines will be "-"; that is expected.
+
+Output exactly one line per input line: "<key><TAB><choice>" where choice is "-" or a single number like "2".

@@ -22,6 +22,8 @@ export interface StarterRefresh {
     old: string[];
     /** 差し替え後の文（[[名前]] の形）。数は old と違うことがある */
     new: string[];
+    /** 差し替え後の文の話題（new と同じ並び。例：名前の由来）。ないときは今の話題のまま、足す文は話題なし */
+    newTopics?: string[];
     oldSummary: string;
     newSummary: string;
   }[];
@@ -48,7 +50,7 @@ export function applyRefresh(data: Data, refresh: StarterRefresh): { data: Data;
   for (const list of byKey.values()) list.sort((a, b) => a.order - b.order);
 
   const usedIds = new Set(data.statements.map((s) => s.id));
-  const replaced = new Map<string, string>(); // 記述ID → 新しい文
+  const replaced = new Map<string, { text: string; topic?: string }>(); // 記述ID → 新しい文と話題
   const removed = new Set<string>();
   const added: Statement[] = [];
   const summaryOf = new Map<string, { old: string; new: string }>(); // 星ID → 概要の差し替え
@@ -78,8 +80,9 @@ export function applyRefresh(data: Data, refresh: StarterRefresh): { data: Data;
 
     e.new.forEach((text, i) => {
       const next = toApp(text);
+      const topic = e.newTopics?.[i];
       if (i < shipped.length) {
-        if (next !== shipped[i].text) replaced.set(shipped[i].id, next);
+        if (next !== shipped[i].text || (topic !== undefined && topic !== shipped[i].topic)) replaced.set(shipped[i].id, { text: next, topic });
         return;
       }
       // 文が増えたとき：同じ星の最後の記述の直後に足す（自分で足した記述より前になるよう、順番は小数で間に入れる）
@@ -88,7 +91,7 @@ export function applyRefresh(data: Data, refresh: StarterRefresh): { data: Data;
       while (usedIds.has(`starter-${e.star}-st${n}`)) n++;
       const id = `starter-${e.star}-st${n}`;
       usedIds.add(id);
-      added.push({ ...last, id, text: next, order: last.order + (i - shipped.length + 1) / 100, createdAt: now, updatedAt: now });
+      added.push({ ...last, id, text: next, topic: topic ?? '', order: last.order + (i - shipped.length + 1) / 100, createdAt: now, updatedAt: now });
     });
     shipped.slice(e.new.length).forEach((st) => removed.add(st.id));
     if (e.oldSummary !== e.newSummary) summaryOf.set(starId, { old: e.oldSummary, new: e.newSummary });
@@ -107,7 +110,10 @@ export function applyRefresh(data: Data, refresh: StarterRefresh): { data: Data;
   const statements = [
     ...data.statements
       .filter((st) => !removed.has(st.id))
-      .map((st) => (replaced.has(st.id) ? { ...st, text: replaced.get(st.id)!, updatedAt: now } : st)),
+      .map((st) => {
+        const r = replaced.get(st.id);
+        return r ? { ...st, text: r.text, topic: r.topic ?? st.topic, updatedAt: now } : st;
+      }),
     ...added,
   ];
   return { data: { ...data, nodes, statements }, changed };
