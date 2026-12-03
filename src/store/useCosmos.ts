@@ -146,7 +146,8 @@ interface CosmosState extends Data {
   /** 名前の一覧のうち、宇宙にまだない言葉を最大limit個、「まだ知らない星」としてもとの星の周りに生やす。生えた数を返す */
   seedStars(starId: string, names: string[], limit: number): number;
   /** AIで調べた結果を、星（登録済み）と枝の星・つながりにする。できた星のIDを返す */
-  applyAiSearch(result: AiSearchResult, targetId: string | null, position: Vec3, view?: ViewBasis): { id: string; added: number; linked: number };
+  /** skipTopics：この話題のAIの記述は足さない（例：名前の由来がすでにあり、利用者が足さないと選んだとき） */
+  applyAiSearch(result: AiSearchResult, targetId: string | null, position: Vec3, view?: ViewBasis, skipTopics?: string[]): { id: string; added: number; linked: number };
   /** 記述の中の言葉をリンクにする（宇宙にない言葉は「まだ知らない星」を作る）。リンク先の星IDを返す */
   linkWordInStatement(statementId: string, word: string): string | null;
   /** この星に使うWikipediaの記事を覚える */
@@ -653,28 +654,17 @@ export const useCosmos = create<CosmosState>((set, get) => {
       set({ expanded: true });
     },
 
-    applyAiSearch(result, targetId, position, view = { right: [1, 0, 0], up: [0, 1, 0] }) {
+    applyAiSearch(result, targetId, position, view = { right: [1, 0, 0], up: [0, 1, 0] }, skipTopics = []) {
       const before = snapshotOf(get());
       const t = nowIso();
       const nodes = [...before.nodes];
       const sources = [...before.sources];
       const statements = [...before.statements];
       const relations = [...before.relations];
-      const norm = (x: string) => x.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
-      // 名前だけ（補足なし）のときは、補足の付いた別の意味の星（例：回転（スキー））にはつながない
-      const findStar = (name: string) => {
-        const k = norm(name);
-        return (
-          nodes.find((n) => norm(displayName(n)) === k) ??
-          nodes.find((n) => !n.qualifier && norm(n.title) === k) ??
-          nodes.find((n) => n.aliases.some((a) => norm(a) === k))
-        );
-      };
+      const findStar = starFinder(nodes);
 
       // ---- 調べた言葉の星（なければ作る） ----
-      let main =
-        (targetId && nodes.find((n) => n.id === targetId)) ||
-        findStar(result.qualifier ? `${result.title}（${result.qualifier}）` : result.title);
+      let main = aiTargetStar(nodes, result, targetId);
       if (!main) {
         // 枝の中に宇宙にすでにある星があれば、その近くに置く（つながりの線が短く、見つけやすい）
         const anchor = result.branches.map((b) => findStar(b.name)).find((n) => n);
@@ -720,7 +710,7 @@ export const useCosmos = create<CosmosState>((set, get) => {
       const have = new Set(statements.filter((st) => st.starId === mainId).map((st) => st.text));
       let order = Math.max(-1, ...statements.filter((st) => st.starId === mainId).map((st) => st.order)) + 1;
       for (const s of result.statements) {
-        if (have.has(s.text)) continue;
+        if (have.has(s.text) || skipTopics.includes(s.topic)) continue;
         statements.push({
           id: newId(), starId: mainId, text: s.text, kind: 'fact', topic: s.topic,
           sourceIds: s.sourceUrls.map(sourceIdOf), order: order++, createdAt: t, updatedAt: t,
@@ -907,3 +897,24 @@ useCosmos.subscribe((s, prev) => {
   if (!s.loaded) return;
   if (!prev.loaded || s.nodes !== prev.nodes || s.statements !== prev.statements || s.sources !== prev.sources) scheduleWarmup(warmData);
 });
+
+// 名前で星を探す（「AIで調べる」で使う）。名前だけ（補足なし）のときは、補足の付いた別の意味の星（例：回転（スキー））にはつながない
+function starFinder(nodes: KnowledgeNode[]) {
+  const norm = (x: string) => x.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+  return (name: string) => {
+    const k = norm(name);
+    return (
+      nodes.find((n) => norm(displayName(n)) === k) ??
+      nodes.find((n) => !n.qualifier && norm(n.title) === k) ??
+      nodes.find((n) => n.aliases.some((a) => norm(a) === k))
+    );
+  };
+}
+
+/** 「AIで調べる」の結果を書き足す先の星（開いている星、なければ同じ名前の星）。なければ undefined（新しく作る） */
+export function aiTargetStar(nodes: KnowledgeNode[], result: AiSearchResult, targetId: string | null): KnowledgeNode | undefined {
+  return (
+    (targetId ? nodes.find((n) => n.id === targetId) : undefined) ??
+    starFinder(nodes)(result.qualifier ? `${result.title}（${result.qualifier}）` : result.title)
+  );
+}
