@@ -22,7 +22,9 @@ def to_plain(wikitext: str) -> str:
         name = str(t.name).strip()
         try:
             if name.lower() in KEEP_FIRST or name in KEEP_FIRST:
-                first = next((p for p in t.params if not p.showkey), None)
+                pos = [p for p in t.params if not p.showkey]
+                # {{lang|en|onyx}} は1つ目が言語の記号なので、2つ目（言葉）を残す（「en」だけが残っていた）
+                first = pos[1] if name.lower() == 'lang' and len(pos) > 1 else (pos[0] if pos else None)
                 code.replace(t, str(first.value).strip() if first else '')
             else:
                 code.remove(t)

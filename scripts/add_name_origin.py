@@ -29,6 +29,21 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SETS = ['src/data/vital.json', 'src/data/vital10k.json', 'src/data/trivia.json']
 TOPIC = '名前の由来'
 LINK = re.compile(r'\[\[([^\]（]+)(?:（[^\]]*）)?\]\]')
+# 記事の書式の読み違いで、言葉の代わりに言語の記号だけが残った文（例：「アングル人の土地」を意味する「en」）
+GARBLED = re.compile(r'[「"“”]\s*(en|la|grc|fr|de|it|es|ar|sa|ru|pt|nl|el|he|fa|tr|zh|ko|hi|ain|haw|mi|sw|ja|pl|sv|fi|hu|cs|ga|cy|non|ang|got|egy|akk|sux|ota|nah|qu)\s*[」"“”]')
+
+CITE = re.compile(r'\[\d+\]')
+
+
+def clean(text):
+    """記事の文に残った注の番号（[1]）を消し、リンク以外の角かっこを全角にする（[完璧な] が [[リンク]] と混ざって崩れるため）"""
+    parts = re.split(r'(\[\[[^\[\]]+\]\])', text)
+    return ''.join(p if p.startswith('[[') and p.endswith(']]') else CITE.sub('', p).replace('[', '［').replace(']', '］') for p in parts)
+
+
+def link_sentence(linker, sent, self_names):
+    sent = CITE.sub('', sent).replace('[', '［').replace(']', '］')
+    return unlink_in_titles(unlink_broken(linker.link(sent, self_names)))
 
 
 def main():
@@ -52,21 +67,25 @@ def main():
     curated = json.load(open(curated_path, encoding='utf-8'))
     done = set(curated['stars'])
 
-    entries, missing = [], []
-    for wp, sent in picked.items():
-        s = by_wp.get(wp)
-        if not s:
-            missing.append(wp)
-            continue
-        if any(st.get('topic') == TOPIC for st in s['statements']):
-            continue
+    picked = {wp: t for wp, t in picked.items() if not GARBLED.search(t)}
+    missing = [wp for wp in picked if wp not in by_wp]
+    # 選んだ星と、崩れた文が入っている星（崩れた文は外す）
+    targets = [wp for wp in by_wp if wp in picked or any(GARBLED.search(st['text']) or clean(st['text']) != st['text'] for st in by_wp[wp]['statements'][1:])]
+    entries = []
+    for wp in targets:
+        s, sent = by_wp[wp], picked.get(wp)
+        if sent and any(st.get('topic') == TOPIC for st in s['statements']):
+            sent = None
         self_names = sorted({s['title'], s['wp'], split_qualifier(s['wp'])[0], *s['aliases']}, key=len, reverse=True)
         old = [st['text'] for st in s['statements']]
         old_topics = [st.get('topic', '') for st in s['statements']]
         # 同じ文が説明にあれば外す（1文目＝概要の文は外さない）
-        keep = [i for i, t in enumerate(old) if i == 0 or LINK.sub(r'\1', t) != sent]
-        new = [old[i] for i in keep] + [unlink_in_titles(unlink_broken(linker.link(sent, self_names)))]
-        topics = [old_topics[i] for i in keep] + [TOPIC]
+        plain_sent = sent and CITE.sub('', sent).replace('[', '［').replace(']', '］')
+        keep = [i for i, t in enumerate(old) if i == 0 or (LINK.sub(r'\1', clean(t)) != plain_sent and not GARBLED.search(t))]
+        new = [old[0]] + [clean(old[i]) for i in keep[1:]] + ([link_sentence(linker, sent, self_names)] if sent else [])
+        topics = [old_topics[i] for i in keep] + ([TOPIC] if sent else [])
+        if new == old and topics == old_topics:
+            continue
         entries.append({'star': s['key'], 'old': old, 'new': new, 'newTopics': topics, 'oldSummary': s['summary'], 'newSummary': s['summary']})
         s['statements'] = [{'text': t, **({'topic': tp} if tp else {})} for t, tp in zip(new, topics)]
         done.add(s['key'])
@@ -78,7 +97,7 @@ def main():
     for p in SETS:
         json.dump(data[p], open(f'{ROOT}/{p}', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     json.dump({'stars': sorted(done)}, open(curated_path, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
-    print(f'名前の由来を足した星 {len(entries)}、見つからない記事 {missing}', file=sys.stderr)
+    print(f'変えた星 {len(entries)}（名前の由来 {sum(TOPIC in e["newTopics"] for e in entries)}）、見つからない記事 {missing}', file=sys.stderr)
 
 
 if __name__ == '__main__':
