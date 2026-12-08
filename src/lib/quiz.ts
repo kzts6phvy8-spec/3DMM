@@ -49,13 +49,21 @@ export function quizOrder(date: string, words: QuizWord[], answered: Set<string>
   return shuffle(ok, rand);
 }
 
-/** 4択の問題を作る。ほかの選択肢は、できるだけ同じ分野の言葉の説明から選ぶ（当てずっぽうで当たりにくく） */
+/**
+ * 4択の問題を作る。
+ * - ほかの選択肢は、できるだけ同じ分野の言葉の説明から選ぶ（当てずっぽうで当たりにくく）
+ * - 正解の説明と長さが近いものを先に選ぶ（正解だけ長い・短いと目立つため）
+ * - 問題の言葉そのものが書かれた説明は選ばない
+ * - 正解の位置は毎回ばらばら（並べ替えは乱数）
+ */
 export function makeQuestion(word: QuizWord, words: QuizWord[], seed: string, size = 4): QuizQuestion {
   const rand = seededRandom(`cosmos-quiz-choice:${seed}:${word.title}`);
-  const others = words.filter((w) => w.title !== word.title && w.definition !== word.definition);
+  const len = word.definition.length;
+  const near = (w: QuizWord) => w.definition.length >= len * 0.75 && w.definition.length <= len * 1.33;
+  const others = words.filter((w) => w.title !== word.title && w.definition !== word.definition && !w.definition.includes(word.title));
   const same = shuffle(others.filter((w) => w.category === word.category), rand);
   const rest = shuffle(others.filter((w) => w.category !== word.category), rand);
-  const picked = [...same, ...rest].slice(0, size - 1);
+  const picked = [...same.filter(near), ...rest.filter(near), ...same.filter((w) => !near(w)), ...rest.filter((w) => !near(w))].slice(0, size - 1);
   const choices = shuffle([word, ...picked], rand).map((w) => ({ title: w.title, definition: w.definition }));
   return { word, choices, answer: choices.findIndex((c) => c.title === word.title) };
 }

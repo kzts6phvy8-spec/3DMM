@@ -149,8 +149,11 @@ export function QuizPanel() {
               return (
                 <li key={c.title}>
                   <button className={`quiz-choice${state}`} disabled={!!result} onClick={() => answer(i)}>
-                    <span>{c.definition}</span>
-                    {result && i !== question.answer && <span className="quiz-owner">→ これは「{c.title}」</span>}
+                    <span className="quiz-letter" aria-hidden="true">{'ABCD'[i]}</span>
+                    <span className="quiz-body">
+                      <span>{c.definition}</span>
+                      {result && i !== question.answer && <span className="quiz-owner">→ これは「{c.title}」</span>}
+                    </span>
                   </button>
                 </li>
               );
@@ -197,7 +200,7 @@ export function QuizPanel() {
           )}
         </div>
       )}
-      <p className="muted small license">説明文：Wikipedia（CC BY-SA 4.0）。選択肢はすべて、ほかの言葉の本当の説明です。</p>
+      <p className="muted small license">説明文：Wikipediaの記事をもとに、答えが分からないよう短く書き直したもの（CC BY-SA 4.0）。ほかの選択肢も、問題に出る言葉の説明です。</p>
     </PanelFrame>
   );
 }
