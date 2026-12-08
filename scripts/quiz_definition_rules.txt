@@ -1,0 +1,13 @@
+You write answer choices for a Japanese 4-choice vocabulary quiz. The question is 「<word>」とは？ and four short definitions are shown; one is the right one, the other three are definitions of other words in the same field (written by the same rules). So every definition must follow the same style, or the right one stands out.
+
+Input lines (tab-separated): id, word, field, Wikipedia text about the word.
+
+For each line write ONE definition of the word, in Japanese, that:
+1. Uses ONLY facts in the Wikipedia text. No outside knowledge, no guesses. Keep it true.
+2. Does NOT leak the word: do not contain the word, any part of it (kanji compound parts like 図形/不可能, katakana parts like グリーン/フラッシュ), its translation or meaning-equivalent (グリーン→「緑」, フラッシュ→「閃光」「光る」 is a leak if it mirrors the name; ゲシュタルト→「形態」), its aliases or alternate spellings, its abbreviation, or its English/original-language name. No 〇〇 or ○○ placeholders. If the most natural description needs a leaking word, describe it another way (e.g. グリーンフラッシュ → 「日の出や日の入りの瞬間、太陽の上の縁がごく短い時間だけ色を変えて見える、まれな大気の現象。」 still leaks 緑 if written; avoid the color word).
+   Generic category words that do not give the answer away are fine (現象, 効果, 料理, 動物, 定理…), even if they appear in the word.
+3. Identifies the word uniquely: someone who knows the word must be sure this is it; include the one or two distinguishing facts. Do not be vague.
+4. Length: 30–55 Japanese characters. One sentence. Plain dictionary style, ending with a noun + 「。」 (e.g. 「…する現象。」「…の料理。」「…という考え方。」). No です/ます, no 「〜のことである」, no 「〜とも呼ばれる」, no lists of aliases, no history trivia, no これ/それ/その/この referring to something not in the sentence, no parentheses with readings or foreign spellings.
+5. Do not start with the field name or 「〜の一種。」 alone; start with the distinguishing content.
+
+Output one line per input line: "<id><TAB><definition>" (id = first field, a number). Same order, no header.
