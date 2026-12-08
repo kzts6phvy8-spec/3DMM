@@ -207,7 +207,7 @@ src/
 
 - 開発サーバー: `npm run dev`
 - ビルド確認: `npm run build`（最初に Knowledge Chain のステージの検証 `npm run validate:chain` が走る）
-- 言葉クイズの問題の作り直し: `python3 scripts/build_quiz.py <Wikipediaの要約.json> src/data/quizWords.json`
+- 言葉クイズの問題の作り直し: `python3 scripts/build_quiz.py <Wikipediaの要約.json> src/data/quizWords.json`。選択肢の説明は scripts/quiz_definitions.json の書き直した文に差し替わる（2026-12-08 あなたが決定：答えの言葉・その一部・訳語・別名を説明に入れない、30〜55字、事実はWikipediaだけ。決まりは scripts/quiz_definition_rules.txt。null は出さない言葉）。選択肢はA〜D、正解と長さの近い説明を選ぶ（lib/quiz.ts）
 - 初期セット第3弾の作り直し: `python3 scripts/build_vital.py <既存の星の名前一覧.json> src/data/vital.json`（Wikipediaの制限に配慮して待ちながら取得する）
 - 初期セット第4弾の作り直し: `python3 scripts/fetch_vital10k.py <作業フォルダ>` で記事の冒頭を取得し、`python3 scripts/build_vital10k.py <一覧.json> <記事.json> <既存の星の名前.json> src/data/vital10k.json`
 - 初期セット第7弾の作り直し: `node --experimental-strip-types scripts/dump_starter_names.ts > <作業フォルダ>/starter-specs.json` のあと、`python3 scripts/fetch_trivia.py <作業フォルダ>` で記事の冒頭を取得し（1〜2時間。途中から再開できる）、`python3 scripts/build_trivia.py <作業フォルダ> src/data/trivia.json`。分野（カテゴリ）は `scripts/fetch_trivia_cats.py`

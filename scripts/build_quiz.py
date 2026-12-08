@@ -9,7 +9,7 @@
 - 記事がない言葉・曖昧さ回避のページは外す。
 - 選択肢に使う「短い説明」は、冒頭の1文から主語（「〇〇は、」）を取り、言葉そのものを「〇〇」に伏せて作る。
 - 説明はWikipediaの文のまま使う（言い換えや創作はしない）。
-- ただし scripts/quiz_definitions.json（言葉 → 書き直した説明）にある言葉は、その説明に差し替える（2026-12-08 あなたが決定）。
+- ただし scripts/quiz_definitions.json（言葉 → 書き直した説明）にある言葉は、その説明に差し替える（2026-12-08 あなたが決定）。値が null の言葉は出さない。
   答えの言葉・その一部・訳語・別名が説明に入ると推測しやすいため、Wikipediaの事実だけを使って30〜55字に書き直したもの。
   書き直しの決まりは scripts/quiz_definition_rules.txt
 """
@@ -191,9 +191,16 @@ def main():
         rewrites = json.load(open(rewrite_path, encoding="utf-8"))
     except FileNotFoundError:
         rewrites = {}
+    kept = []
     for w in uniq:
         if w["title"] in rewrites:
+            if rewrites[w["title"]] is None:
+                # 答えを漏らさずに説明できない言葉は出さない
+                skipped.append((w["title"], "答えを漏らさずに説明できない"))
+                continue
             w["definition"] = rewrites[w["title"]]
+        kept.append(w)
+    uniq = kept
     json.dump({"words": uniq}, open(dst, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print(f"{len(uniq)}語を書き出しました。外したもの：", file=sys.stderr)
     for q, why in skipped:
