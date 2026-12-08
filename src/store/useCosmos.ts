@@ -182,6 +182,29 @@ function collectUnknown(d: Data): Data {
 }
 
 /**
+ * 初期セットの文の直しを、まとめてもう一度当てる（文字が壊れた文の直し → 文の作り直しの各版）。
+ * どれも「初期セットのまま変えていない文」だけを置き換えるので、何度当てても結果は同じ。
+ * 直しは端末ごとに1回だけ動くので、そのあとバックアップの復元や同期で古いデータに戻ると、壊れた文が残っていた
+ * （例：ミラノのドゥオーモの「)は、…」。2026-12-09）。復元・同期のあとと、起動時に1回だけ、これを当てる。
+ */
+async function repairStarterText(d: Data): Promise<{ data: Data; changed: number }> {
+  const corrections = (await import('../data/corrections.json')).default as unknown as Corrections;
+  let cur = d;
+  let total = 0;
+  const step = (r: { data: Data; changed: number }) => {
+    cur = r.data;
+    total += r.changed;
+  };
+  // 当て直すのは、文字そのものが壊れていた文の直しだけ。リンクの付け外しだけの直しは、のちの文の作り直しで
+  // 付け直したリンクをまた外してしまい、新しく始めた端末と結果が食い違うので当て直さない
+  const plain = (t: string) => t.replace(/\[\[([^\]]*)\]\]/g, '$1');
+  const textFixes = { ...corrections, statements: corrections.statements.filter((c) => c.new === null || plain(c.old.join('')) !== plain(c.new)) };
+  step(applyCorrections(cur, textFixes));
+  for (const v of REFRESH_VERSIONS) step(applyRefresh(cur, await loadRefresh(v)));
+  return { data: total > 0 ? collectUnknown(cur) : d, changed: total };
+}
+
+/**
  * 名前から星を探す。「名前（補足）」と完全に同じ星 → 補足のない同じ名前の星 → 別名 の順。
  * 名前だけのときに、補足の付いた別の意味の星（例：「回転」→「回転（スキー）」）へつながないようにする。
  */
@@ -256,6 +279,8 @@ export const useCosmos = create<CosmosState>((set, get) => {
         const FIX_FLAG = 'corrections-v5';
         // ひらがなの名前へのリンクが言葉の途中に付いていたのを外した版（例：植[[えら]]れて）
         const KANA_FLAG = 'kana-links-v2';
+        // 復元・同期で古い文に戻った端末のために、文の直しをまとめて1回当て直した版（repairStarterText）
+        const REPAIR_FLAG = 'starter-text-repair-v1';
         if (!data) {
           data = await createSampleData();
           await repo.save(data);
@@ -263,6 +288,7 @@ export const useCosmos = create<CosmosState>((set, get) => {
           await repo.setFlag(SPREAD_FLAG);
           await repo.setFlag(FIX_FLAG);
           await repo.setFlag(KANA_FLAG);
+          await repo.setFlag(REPAIR_FLAG);
           // 初期セットはいちばん新しい文で作られるので、文の作り直し（差し替え一覧）は済んだことにする
           for (const v of REFRESH_VERSIONS) await repo.setFlag(refreshFlag(v));
           set({ ...snapshotOf(data), loaded: true });
@@ -310,6 +336,14 @@ export const useCosmos = create<CosmosState>((set, get) => {
             await repo.save(data);
           }
           await repo.setFlag(refreshFlag(v));
+        }
+        if (!(await repo.getFlag(REPAIR_FLAG))) {
+          const { data: fixed, changed } = await repairStarterText(snapshotOf(data));
+          if (changed > 0) {
+            data = { version: 2, ...fixed };
+            await repo.save(data);
+          }
+          await repo.setFlag(REPAIR_FLAG);
         }
         // 以前の版を入れた後に、初期セットをまとめて削除していた人には入れない
         const removedBefore = (await repo.getFlag('starter-v1-added')) && !data.nodes.some((n) => n.origin === 'starter' && n.status === 'known');
@@ -439,6 +473,13 @@ export const useCosmos = create<CosmosState>((set, get) => {
         undo: label === null ? null : { label, snapshot: before, expiresAt: Date.now() + 10000 },
       });
       persist();
+      // 復元・同期したデータが古いと、直したはずの初期セットの文が壊れたまま戻るので、直しを当て直す
+      const restored = get().statements;
+      void repairStarterText(snapshotOf(get())).then(({ data: fixed, changed }) => {
+        if (changed === 0 || get().statements !== restored) return; // その間に編集されていたら触らない
+        set({ ...fixed });
+        persist();
+      });
     },
 
     setMode(mode) {
