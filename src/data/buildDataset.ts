@@ -36,6 +36,8 @@ export interface StarSpec {
   position?: Vec3;
   /** この星の出典にするWikipedia（日本語版）の記事名。出典 `wp-キー` が自動で作られる */
   wp?: string;
+  /** この星の「名前の由来」の出典にするウィクショナリー（日本語版）の見出し語。出典 `wkt-キー` が自動で作られる */
+  wkt?: string;
   statements: StatementSpec[];
 }
 
@@ -72,6 +74,14 @@ export function buildDataset(spec: DatasetSpec): CosmosData {
         type: 'web' as const,
         title: `Wikipedia：${s.wp}`,
         url: `https://ja.wikipedia.org/wiki/${encodeURIComponent(s.wp!)}`,
+      })),
+    ...spec.stars
+      .filter((s) => s.wkt)
+      .map((s) => ({
+        key: `wkt-${s.key}`,
+        type: 'web' as const,
+        title: `ウィクショナリー：${s.wkt}`,
+        url: `https://ja.wiktionary.org/wiki/${encodeURIComponent(s.wkt!)}`,
       })),
   ];
   const sources: Source[] = sourceSpecs.map((s) => ({
