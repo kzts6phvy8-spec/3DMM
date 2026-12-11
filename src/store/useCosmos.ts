@@ -300,7 +300,7 @@ export const useCosmos = create<CosmosState>((set, get) => {
           }
         }
         // 初期セットの版。中身（雑学など）を増やしたら上げる。上げると、足りない記述だけが1回補われる
-        const STARTER_FLAG = 'starter-v7-added';
+        const STARTER_FLAG = 'starter-v8-added';
         const SPREAD_FLAG = 'layout-spread-v1';
         // 初期セットの壊れた記述を直した版。直し方（corrections.json）を増やしたら上げる
         const FIX_FLAG = 'corrections-v5';
@@ -309,7 +309,8 @@ export const useCosmos = create<CosmosState>((set, get) => {
         // 復元・同期で古い文に戻った端末のために、文の直しをまとめて1回当て直した版（repairStarterText）
         const REPAIR_FLAG = 'starter-text-repair-v1';
         // 星を分野ごとの星団に並べ直した版（src/lib/clusterLayout.ts・src/data/relayout.ts）。並べ方を変えたら上げる
-        const LAYOUT_FLAG = 'cluster-layout-v1';
+        // v2：初期セット第8弾で星が増え、星団の位置が変わったため（増えた星と前からの星を同じ並べ方にそろえる）
+        const LAYOUT_FLAG = 'cluster-layout-v2';
         let layoutUndo: CosmosState['undo'] = null;
         if (!data) {
           data = await freshStarter();
