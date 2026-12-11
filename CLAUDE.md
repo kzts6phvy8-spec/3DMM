@@ -202,6 +202,7 @@ src/
   data/vital10k.json      初期セット第4弾（Wikipedia「1万の項目」から約8,700個。scripts/build_vital10k.py で作成）
   data/applyRefresh.ts    初期セットの文の作り直し（Wikipediaの今の記事に合わせる）を端末に1回だけ反映する。差し替え一覧は data/refresh/<年-月>.json（置くだけで読み込まれる）。手順は docs/process/wikipedia-refresh.md。復元・同期で古いデータに戻ったときのため、復元・同期のあとにも文字の壊れた文の直しと差し替え一覧を当て直す（useCosmos の repairStarterText。2026-12-09）
   data/trivia.json        初期セット第7弾（クイズ・雑学向けの分野。Wikipediaのカテゴリから約4,500個。scripts/build_trivia.py で作成）
+  data/more.json          初期セット第8弾（少ない分野を補う・雑学向け・よく調べられる言葉。Wikipediaのカテゴリと閲覧数ランキングから約3万個。scripts/build_more.py で作成。2026-12-11）
   data/curated.json       説明文を「体験の種」になる文に選び直した星のキー（docs/ux/01-strategy.md 1-0-1 の C）。scripts/curate_statements.py で選び直すと足される。Wikipediaの文の作り直し（refresh_starter.py）はこの星を差し替えない
   data/memoKeys.json      利用者のメモから作った星のキーだけの一覧（以前の初期セット第5・6弾。2026-11-21に初期セットから外し、元データもリポジトリから消した）。初期セットをまとめて削除しても消さず、読み込み時に「自分の星」にする。初期セットの星に書き足されていたメモの文（198個。IDだけを extraStatements に持つ）は、2026-11-26に利用者の指示で消し、その星（extra の193個）は初期セットに戻した（mergeDataset.ts の fixMemoData）
   data/corrections.json   初期セットの壊れた記述の直し方（元データは直し済み）。端末のデータには data/applyCorrections.ts で1回だけ反映（版は useCosmos.ts の FIX_FLAG）
@@ -218,6 +219,7 @@ src/
 - 初期セット第3弾の作り直し: `python3 scripts/build_vital.py <既存の星の名前一覧.json> src/data/vital.json`（Wikipediaの制限に配慮して待ちながら取得する）
 - 初期セット第4弾の作り直し: `python3 scripts/fetch_vital10k.py <作業フォルダ>` で記事の冒頭を取得し、`python3 scripts/build_vital10k.py <一覧.json> <記事.json> <既存の星の名前.json> src/data/vital10k.json`
 - 初期セット第7弾の作り直し: `node --experimental-strip-types scripts/dump_starter_names.ts > <作業フォルダ>/starter-specs.json` のあと、`python3 scripts/fetch_trivia.py <作業フォルダ>` で記事の冒頭を取得し（1〜2時間。途中から再開できる）、`python3 scripts/build_trivia.py <作業フォルダ> src/data/trivia.json`。分野（カテゴリ）は `scripts/fetch_trivia_cats.py`
+- 初期セット第8弾の作り直し: `scripts/dump_starter_names.ts` で starter-specs.json を作ったあと、`python3 scripts/fetch_more.py cats|views|articles <作業フォルダ>`（記事の取得は1日がかり。途中から再開できる）、`python3 scripts/build_more.py <作業フォルダ> src/data/more.json`。初期セットを増やして星団の位置が変わるときは、`useCosmos.ts` の `LAYOUT_FLAG` の版も上げる（使っている端末を新しい並べ方にそろえる）
 - 初期セットの文の作り直し（半年に1回くらい。まだ一度もしていない）: docs/process/wikipedia-refresh.md の手順。`python3 scripts/refresh_starter.py <作業フォルダ>` で確かめ、`--write` で書き込む
 - 説明文の選び直し（体験の種）: `python3 scripts/curate_statements.py <選んだ文.json> <版の名前> <作業フォルダ>`。選んだ文は記事の本文の文のまま。元データと差し替え一覧（data/refresh/<版>.json）を書く（選ぶ基準は scripts/curate_rules.txt。2026-12-02に全体へ広げた：版 2026-12-c2、3,850個）
 - 名前の由来（話題「名前の由来」。星の画面で見出し付き）: `python3 scripts/add_name_origin.py <選んだ文.json> <版の名前> <作業フォルダ>`。出典に書かれた由来がある星すべてに付ける（2026-12-08 あなたが決定。推測では書かない）。Wikipediaの本文の文のほか、ウィクショナリーの語源から作った文も使う（出典はウィクショナリー。元データの `wkt`、差し替え一覧の `sources`／`newSources`）。版 2026-12-e1（1,428個）・2026-12-e2（2,469個。うちウィクショナリー474個）、合わせて3,897個。「AIで調べる」でも、確かめられた名前の由来を話題「名前の由来」で書かせる

@@ -116,9 +116,21 @@ export function mergeDataset(current: Data, incoming: Data): { data: Data; added
     }
     return new Map([...map].map(([k, e]) => [k, e.sum.map((v) => v / e.n)]));
   };
+  // 両方にある同じIDの星で、分野ごとのずれを測る（今の宇宙が追加データと同じ並べ方なら、ずれは0で、そのままの位置に置く）
+  const shared = new Map<string, { sum: number[]; n: number }>();
+  for (const n of current.nodes) {
+    const x = incomingById.get(n.id);
+    if (!x || n.status !== 'known' || n.placedByHand || x.status !== 'known' || !x.category) continue;
+    const e = shared.get(x.category) ?? { sum: [0, 0, 0], n: 0 };
+    n.position.forEach((v, k) => (e.sum[k] += v - x.position[k]));
+    e.n++;
+    shared.set(x.category, e);
+  }
   const curC = centroid(current.nodes);
   const inC = centroid(incoming.nodes);
   const placed = newNodes.map((n) => {
+    const s = shared.get(n.category);
+    if (s && s.n >= 3) return { ...n, position: n.position.map((v, k) => v + s.sum[k] / s.n) as KnowledgeNode['position'] };
     const a = curC.get(n.category);
     const b = inC.get(n.category);
     if (!a || !b) return n;
