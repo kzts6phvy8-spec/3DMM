@@ -19,6 +19,7 @@ import { SeedButton } from './SeedButton';
 import { AiSearchButton, SearchEntry } from './AiSearchButton';
 import { WikiStatementSuggestions } from './WikiStatementSuggestions';
 import { OtherSources } from './OtherSources';
+import { NeighborChip } from './NeighborChip';
 
 /** 本文中のリンクを押せる形で表示する */
 function LinkedText({ text, byId }: { text: string; byId: Map<string, KnowledgeNode> }) {
@@ -135,10 +136,7 @@ function NeighborChips({ star, own, backlinks, related, byId }: {
       <span className="neighbors-head">つながっている星（{list.length}）</span>
       <div className="neighbors-list">
         {shown.map((n) => (
-          <button key={n.id} className={`neighbor-chip${n.status === 'unknown' ? ' is-unknown' : ''}`} onClick={() => navigate(n.id)}>
-            <span className="neighbor-dot" style={{ background: n.status === 'unknown' ? undefined : categoryColor(n.category) }} />
-            {displayName(n)}
-          </button>
+          <NeighborChip key={n.id} node={n} onPick={() => navigate(n.id)} />
         ))}
         {list.length > limit && (
           // 一度に全部出すと重いので、押すたびに少しずつ増やす

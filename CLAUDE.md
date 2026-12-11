@@ -194,6 +194,9 @@ src/
   data/buildDataset.ts    初期データを [[名前]] 形式から組み立てる
   lib/clusterLayout.ts    初期セットの星の配置（2026-12-11 あなたが決定）。分野ごとの星団に分け、つながりの多い分野どうしを隣に置く（多次元尺度構成法）。大きな分野は中のつながりで小星団に分ける。同じデータなら毎回同じ配置
   data/relayout.ts        使っている端末を新しい配置に1回だけ並べ直す（useCosmos の LAYOUT_FLAG）。自分の星・まだ知らない星・自分で動かした星（placedByHand。ドラッグで付く）は、近くにあった初期セットの星について行く。復元・同期で古い配置が戻ったときも当て直す
+  lib/viewport.ts         「焦点」の計算（2026-12-11 あなたが決定：B＋E）。見える範囲（上のバーの下〜詳細パネルの上、左右の安全領域の内側）を画面の部品から読み、関連する星が入るカメラの距離を求める。引く距離の上限 FOCUS_ZOOM_CAP（近い30個が入る距離の2.5倍）は暫定。実機で調整する
+  components/OffscreenIndicators.tsx 画面の外にある、つながっている星の案内（8方向の矢印＋数。押すと一覧、選ぶとその星へ移る＝既存の navigate）。見える範囲が140pxより低いとき（パネルを広げたとき・横向き）は出さない
+  components/NeighborChip.tsx 「つながっている星」のボタン1個分（星の画面と、画面外の案内の一覧で共用）
   components/CategoryLabels.tsx 分野の名前を星団の真ん中に出す（宇宙の外まで引いたときだけ。星を開いている間・絞り込み中は出さない）
   data/vital.json         初期セット第3弾（Wikipedia基本1000項目。scripts/build_vital.py で作成）
   data/vital10k.json      初期セット第4弾（Wikipedia「1万の項目」から約8,700個。scripts/build_vital10k.py で作成）
