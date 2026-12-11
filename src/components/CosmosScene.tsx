@@ -12,9 +12,11 @@ import { labelPool, labelSlots, labelWidth } from '../lib/labelRegistry';
 import { displayName, mentionEdgesFor, type MentionEdge } from '../lib/knowledge';
 import { SelectionMarkers, StarField, StarPicker } from './StarField';
 import { CategoryLabelProjector, categoryLabelBoxes } from './CategoryLabels';
+import { OffscreenProjector, indicatorBoxes } from './OffscreenIndicators';
 import { neighborIds } from '../lib/neighbors';
 import { hiddenStarIds, isOwnStar } from '../lib/ownStars';
 import { lineFilterStarIds, pairKey, useLinkTypes, type LineKind } from '../lib/linkTypes';
+import { focusDistance, readViewRect } from '../lib/viewport';
 
 function MentionSegments({ edges, byId, dashed, dim, color = '#c9d6ff', boost = 1 }: { edges: MentionEdge[]; byId: Map<string, KnowledgeNode>; dashed: boolean; dim: boolean; color?: string; boost?: number }) {
   const geometry = useMemo(() => {
@@ -165,33 +167,31 @@ function RelationLines() {
   );
 }
 
-/** つながっている星（近い順に最大30個）が、詳細パネルの上の空間に収まる距離 */
-const FIT_MAX = 30;
-function fitDistance(node: KnowledgeNode, cam: THREE.PerspectiveCamera, max: number): number {
-  const { statements, relations, nodes } = useCosmos.getState();
-  const ids = neighborIds(node.id, { statements, relations, nodes });
-  const byId = new Map(nodes.map((n) => [n.id, n]));
-  const p = new THREE.Vector3(...node.position);
-  const ds: number[] = [];
-  for (const id of ids) {
-    const n = byId.get(id);
-    if (n && id !== node.id) ds.push(p.distanceTo(new THREE.Vector3(...n.position)));
+/** 焦点を合わせる星と、関連する星（「自分の星だけ表示」で隠れている星は除く）の位置 */
+function focusPoints(id: string): { center: Vec3; points: Vec3[] } | null {
+  const st = useCosmos.getState();
+  const byId = new Map(st.nodes.map((n) => [n.id, n]));
+  const node = byId.get(id);
+  if (!node) return null;
+  const hidden = hiddenStarIds(st.nodes, st.ownOnly, st.selectedId);
+  const points: Vec3[] = [];
+  for (const nid of neighborIds(id, st)) {
+    const n = byId.get(nid);
+    if (n && nid !== id && !hidden?.has(nid)) points.push(n.position);
   }
-  if (ds.length === 0) return 9;
-  ds.sort((a, b) => a - b);
-  const r = ds[Math.min(ds.length, FIT_MAX) - 1];
-  // 星はパネルの上（画面の上から約4分の1）に来る。その上下と左右に収まる大きさ
-  const t = Math.tan((cam.fov * Math.PI) / 360);
-  const room = Math.min(t * 0.36, t * cam.aspect * 0.85);
-  // 遠近のずれと上のバーの分を見込んで、少し余裕をとる
-  return Math.min(max, Math.max(9, (r / room) * 1.5));
+  return { center: node.position, points };
 }
 
-/** 選んだ星へカメラを滑らかに移動させる */
+/**
+ * 選んだ星へカメラを滑らかに移動させる（「焦点」・星を選んだとき・つながっている星へ移ったとき）。
+ * 距離は、そのときの実際の見える範囲に合わせて決める（src/lib/viewport.ts）。
+ * 詳細パネルが出てくる途中は見える範囲が変わるので、範囲が落ち着くまで距離を計算し直し、落ち着いたら固定する。
+ * そのあとパネルを広げたり、たたんだりしても距離は変えない（読んでいる最中に勝手に引かないように。星の位置は ViewShift が合わせる）
+ */
 function FocusRig() {
   const focus = useCosmos((s) => s.focus);
-  const { camera, controls } = useThree() as unknown as { camera: THREE.Camera; controls: OrbitControlsImpl | null };
-  const anim = useRef<{ target: THREE.Vector3; camPos: THREE.Vector3 } | null>(null);
+  const { camera, controls, gl } = useThree() as unknown as { camera: THREE.PerspectiveCamera; controls: OrbitControlsImpl | null; gl: THREE.WebGLRenderer };
+  const anim = useRef<{ id: string; target: THREE.Vector3; dir: THREE.Vector3; distance: number; locked: boolean; stable: number; lastRect: string } | null>(null);
 
   useEffect(() => {
     if (!focus || !controls) return;
@@ -199,30 +199,50 @@ function FocusRig() {
     if (!node) return;
     const target = new THREE.Vector3(...node.position);
     const dir = camera.position.clone().sub(controls.target).normalize();
-    // つながっている星が宇宙の反対側にあることもある。必要なら、引ける距離の上限も広げて全部を収める
-    const distance = fitDistance(node, camera as THREE.PerspectiveCamera, 5000);
-    if (distance > controls.maxDistance * 0.95) controls.maxDistance = distance / 0.95;
-    // 引いた先からでも宇宙の奥まで見えるように、見える距離の限界も広げる（広げないと、星も名前も消えて真っ暗になる）
-    const cam = camera as THREE.PerspectiveCamera;
-    const needFar = controls.maxDistance * 1.6;
-    if (cam.far < needFar) {
-      cam.far = needFar;
-      cam.updateProjectionMatrix();
-    }
-    anim.current = { target, camPos: target.clone().add(dir.multiplyScalar(distance)) };
+    anim.current = { id: focus.id, target, dir, distance: 0, locked: false, stable: 0, lastRect: '' };
     // ユーザーが触ったらアニメーションを止める
     const stop = () => (anim.current = null);
     controls.addEventListener('start', stop);
     return () => controls.removeEventListener('start', stop);
   }, [focus, camera, controls]);
 
-  useFrame((_, dt) => {
-    if (!anim.current || !controls) return;
+  useFrame(({ size }, dt) => {
+    const a = anim.current;
+    if (!a || !controls) return;
+    if (!a.locked) {
+      // 見える範囲が数コマ続けて同じなら、落ち着いたとみなして距離を固定する（詳細パネルが出てくる動きを待つ）
+      const rect = readViewRect(gl.domElement);
+      const key = `${Math.round(rect.top)},${Math.round(rect.bottom)},${Math.round(rect.left)},${Math.round(rect.right)},${size.width}x${size.height}`;
+      a.stable = key === a.lastRect ? a.stable + 1 : 0;
+      a.lastRect = key;
+      const fp = focusPoints(a.id);
+      if (fp) {
+        a.distance = focusDistance({
+          center: fp.center,
+          points: fp.points,
+          back: [a.dir.x, a.dir.y, a.dir.z],
+          worldUp: [camera.up.x, camera.up.y, camera.up.z],
+          fovDeg: camera.fov,
+          canvasHeight: size.height,
+          rect,
+        });
+        // つながっている星が宇宙の反対側にあることもある。必要なら、引ける距離の上限と、見える距離の限界も広げる
+        // （広げないと、星も名前も消えて真っ暗になる）
+        if (a.distance > controls.maxDistance * 0.95) controls.maxDistance = a.distance / 0.95;
+        const needFar = controls.maxDistance * 1.6;
+        if (camera.far < needFar) {
+          camera.far = needFar;
+          camera.updateProjectionMatrix();
+        }
+      }
+      if (a.stable >= 6) a.locked = true;
+    }
+    const camPos = a.target.clone().addScaledVector(a.dir, a.distance);
     const k = 1 - Math.pow(0.002, dt);
-    controls.target.lerp(anim.current.target, k);
-    camera.position.lerp(anim.current.camPos, k);
+    controls.target.lerp(a.target, k);
+    camera.position.lerp(camPos, k);
     controls.update();
-    if (camera.position.distanceTo(anim.current.camPos) < 0.01) anim.current = null;
+    if (a.locked && camera.position.distanceTo(camPos) < 0.01) anim.current = null;
   });
   return null;
 }
@@ -243,20 +263,35 @@ function FogRig() {
   return null;
 }
 
-/** 詳細パネルが開いている間、画面の中心を上にずらして星がパネルに隠れないようにする */
+/**
+ * 詳細パネルが開いている間、選んだ星が「実際に見えている範囲」（上のバーの下〜パネルの上）の真ん中に来るよう、
+ * 画面の中心をずらす。パネルを広げた・たたんだ・画面を回したときも、範囲に合わせて滑らかに追いかける（カメラの距離は変えない）
+ */
 function ViewShift() {
   const open = useCosmos((s) => s.mode === 'view' && s.selectedId !== null);
-  const current = useRef(0);
+  const gl = useThree((st) => st.gl);
+  const current = useRef({ x: 0, y: 0 });
   useFrame(({ camera, size }) => {
     const cam = camera as THREE.PerspectiveCamera;
-    const target = open ? size.height * 0.24 : 0;
-    const next = current.current + (target - current.current) * 0.15;
-    current.current = Math.abs(next - target) < 0.5 ? target : next;
-    if (current.current === 0) {
+    let tx = 0;
+    let ty = 0;
+    if (open) {
+      const r = readViewRect(gl.domElement);
+      tx = size.width / 2 - (r.left + r.right) / 2;
+      ty = size.height / 2 - (r.top + r.bottom) / 2;
+    }
+    const c = current.current;
+    const step = (v: number, t: number) => {
+      const next = v + (t - v) * 0.15;
+      return Math.abs(next - t) < 0.5 ? t : next;
+    };
+    c.x = step(c.x, tx);
+    c.y = step(c.y, ty);
+    if (c.x === 0 && c.y === 0) {
       if (cam.view?.enabled) cam.clearViewOffset();
       return;
     }
-    cam.setViewOffset(size.width, size.height, 0, current.current, size.width, size.height);
+    cam.setViewOffset(size.width, size.height, c.x, c.y, size.width, size.height);
   });
   return null;
 }
@@ -303,7 +338,7 @@ function LabelProjector() {
   const last = useMemo(() => ({ key: '', nodes: null as unknown, near: null as unknown, lit: null as unknown }), []);
   useFrame(({ camera, size }) => {
     const { nodes, labelDensity, connectFromId, mode, ownOnly, lineLit } = useCosmos.getState();
-    const key = `${camera.matrixWorld.elements.join(',')}|${camera.projectionMatrix.elements[0]}|${size.width}x${size.height}|${labelDensity}|${connectFromId}|${mode}|${ownOnly}`;
+    const key = `${camera.matrixWorld.elements.join(',')}|${camera.projectionMatrix.elements.join(',')}|${size.width}x${size.height}|${labelDensity}|${connectFromId}|${mode}|${ownOnly}`;
     if (key === last.key && nodes === last.nodes && near === last.near && lineLit === last.lit) return;
     last.lit = lineLit;
     last.key = key;
@@ -364,6 +399,8 @@ function LabelProjector() {
       { x1: -1e4, x2: 1e4, y1: size.height - 84, y2: 1e4 },
       // 分野の名前が出ている場所には、星の名前を重ねない
       ...categoryLabelBoxes,
+      // 画面外の星の案内（矢印）の場所にも重ねない
+      ...indicatorBoxes,
     ];
     const chosen: Cand[] = [];
     for (const c of cands) {
@@ -519,6 +556,7 @@ export function CosmosScene() {
       <FogRig />
       {/* 分野の名前を先に置き、星の名前はその場所をよけて置く（毎コマ、この順に計算される） */}
       <CategoryLabelProjector />
+      <OffscreenProjector />
       <LabelProjector />
       <SceneBridge />
     </Canvas>

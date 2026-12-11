@@ -8,6 +8,7 @@ import { RelationForm } from './components/RelationForm';
 import { StatementForm } from './components/StatementForm';
 import { LabelLayer } from './components/LabelLayer';
 import { CategoryLabelLayer } from './components/CategoryLabels';
+import { OffscreenIndicatorLayer, OffscreenList } from './components/OffscreenIndicators';
 import { StreakCard } from './components/StreakCard';
 import { WelcomeCard, isFirstVisit } from './components/WelcomeCard';
 import { SyncConflictDialog } from './components/SyncConflictDialog';
@@ -58,6 +59,7 @@ export default function App() {
           <CosmosScene />
           <CategoryLabelLayer />
           <LabelLayer />
+          <OffscreenIndicatorLayer />
         </SceneErrorBoundary>
       ) : (
         <NodeList />
@@ -68,6 +70,7 @@ export default function App() {
       <SyncConflictDialog />
       <ModeBanner />
       <BottomNav onAdd={() => setForm({ editId: null })} />
+      {has3d && <OffscreenList />}
       <NodeSheet onEdit={(id) => setForm({ editId: id })} onEditStatement={(starId, statementId) => setStForm({ starId, statementId })} />
       {form && <NodeForm key={form.editId ?? `new-${form.title ?? ''}`} editId={form.editId} initialTitle={form.title} onClose={() => setForm(null)} />}
       {stForm && (

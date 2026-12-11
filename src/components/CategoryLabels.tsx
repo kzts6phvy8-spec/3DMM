@@ -78,7 +78,7 @@ export function CategoryLabelProjector() {
   useFrame(({ camera, size }) => {
     const { selectedId, mode, ownOnly, lineLit } = useCosmos.getState();
     const hideAll = (selectedId !== null && mode === 'view') || ownOnly || !!lineLit;
-    const key = `${camera.matrixWorld.elements.join(',')}|${camera.projectionMatrix.elements[0]}|${size.width}x${size.height}|${hideAll}`;
+    const key = `${camera.matrixWorld.elements.join(',')}|${camera.projectionMatrix.elements.join(',')}|${size.width}x${size.height}|${hideAll}`;
     if (key === last.key && centers === last.centers) return;
     last.key = key;
     last.centers = centers;
