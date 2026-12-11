@@ -16,6 +16,7 @@ import { fixMemoData, mergeDataset, removeStarter } from '../data/mergeDataset';
 import { applyCorrections, type Corrections } from '../data/applyCorrections';
 import { fixKanaLinksInData } from '../lib/kanaLinks';
 import { applyRefresh } from '../data/applyRefresh';
+import { relayoutStarter } from '../data/relayout';
 import type { LineKind } from '../lib/linkTypes';
 import { REFRESH_VERSIONS, loadRefresh, refreshFlag } from '../data/refresh';
 import { newId, nowIso } from '../lib/util';
@@ -204,6 +205,32 @@ async function repairStarterText(d: Data): Promise<{ data: Data; changed: number
   return { data: total > 0 ? collectUnknown(cur) : d, changed: total };
 }
 
+// 初期セットを作るのは重いので、1回の起動で1回だけ作る（並べ直し・初期セットの追加で使う）
+let freshCache: Promise<CosmosData> | null = null;
+const freshStarter = () => (freshCache ??= createSampleData());
+
+/**
+ * 新しい並べ方になっているかを見分けるための目印。起動したときの初期セットの星（自分で動かしていないもの）の位置を、いくつか覚えておく。
+ * 復元・同期で古い並べ方のデータが戻ってきたら、目印の位置と食い違うので、並べ直しを当て直す
+ */
+let layoutProbe: Map<string, Vec3> | null = null;
+const isProbeStar = (n: KnowledgeNode) => n.origin === 'starter' && n.status === 'known' && !n.placedByHand;
+function takeLayoutProbe(nodes: KnowledgeNode[]) {
+  layoutProbe = new Map(nodes.filter(isProbeStar).slice(0, 40).map((n) => [n.id, n.position]));
+}
+function looksOldLayout(nodes: KnowledgeNode[]): boolean {
+  if (!layoutProbe || layoutProbe.size === 0) return false;
+  let seen = 0;
+  let off = 0;
+  for (const n of nodes) {
+    const p = layoutProbe.get(n.id);
+    if (!p || !isProbeStar(n)) continue;
+    seen++;
+    if (Math.hypot(p[0] - n.position[0], p[1] - n.position[1], p[2] - n.position[2]) > 0.5) off++;
+  }
+  return seen > 0 && off * 2 > seen;
+}
+
 /**
  * 名前から星を探す。「名前（補足）」と完全に同じ星 → 補足のない同じ名前の星 → 別名 の順。
  * 名前だけのときに、補足の付いた別の意味の星（例：「回転」→「回転（スキー）」）へつながないようにする。
@@ -281,16 +308,21 @@ export const useCosmos = create<CosmosState>((set, get) => {
         const KANA_FLAG = 'kana-links-v2';
         // 復元・同期で古い文に戻った端末のために、文の直しをまとめて1回当て直した版（repairStarterText）
         const REPAIR_FLAG = 'starter-text-repair-v1';
+        // 星を分野ごとの星団に並べ直した版（src/lib/clusterLayout.ts・src/data/relayout.ts）。並べ方を変えたら上げる
+        const LAYOUT_FLAG = 'cluster-layout-v1';
+        let layoutUndo: CosmosState['undo'] = null;
         if (!data) {
-          data = await createSampleData();
+          data = await freshStarter();
           await repo.save(data);
           await repo.setFlag(STARTER_FLAG);
           await repo.setFlag(SPREAD_FLAG);
           await repo.setFlag(FIX_FLAG);
           await repo.setFlag(KANA_FLAG);
           await repo.setFlag(REPAIR_FLAG);
+          await repo.setFlag(LAYOUT_FLAG);
           // 初期セットはいちばん新しい文で作られるので、文の作り直し（差し替え一覧）は済んだことにする
           for (const v of REFRESH_VERSIONS) await repo.setFlag(refreshFlag(v));
+          takeLayoutProbe(data.nodes);
           set({ ...snapshotOf(data), loaded: true });
           return;
         }
@@ -345,14 +377,29 @@ export const useCosmos = create<CosmosState>((set, get) => {
           }
           await repo.setFlag(REPAIR_FLAG);
         }
+        // 星を分野ごとの星団に1回だけ並べ直す。初期セットの星は新しく入れた端末と同じ位置へ、
+        // 自分の星・まだ知らない星・自分で動かした星は、近くにあった初期セットの星について行く
+        if (!(await repo.getFlag(LAYOUT_FLAG))) {
+          if (data.nodes.some((n) => n.origin === 'starter' && n.status === 'known')) {
+            const before = snapshotOf(data);
+            const { data: laid, moved } = relayoutStarter({ version: 2, ...before }, await freshStarter());
+            if (moved > 0) {
+              data = { version: 2, ...snapshotOf(laid) };
+              await repo.save(data);
+              layoutUndo = { label: '星を分野ごとに並べ直しました', snapshot: before, expiresAt: Date.now() + 10000 };
+            }
+          }
+          await repo.setFlag(LAYOUT_FLAG);
+        }
         // 以前の版を入れた後に、初期セットをまとめて削除していた人には入れない
         const removedBefore = (await repo.getFlag('starter-v1-added')) && !data.nodes.some((n) => n.origin === 'starter' && n.status === 'known');
         if (removedBefore) await repo.setFlag(STARTER_FLAG);
         else if (!(await repo.getFlag(STARTER_FLAG))) {
           const before = snapshotOf(data);
-          const { data: merged, added } = mergeDataset(before, await createSampleData());
+          const { data: merged, added } = mergeDataset(before, await freshStarter());
           await repo.save({ version: 2, ...merged });
           await repo.setFlag(STARTER_FLAG);
+          takeLayoutProbe(merged.nodes);
           set({
             ...merged,
             loaded: true,
@@ -364,7 +411,8 @@ export const useCosmos = create<CosmosState>((set, get) => {
           });
           return;
         }
-        set({ ...snapshotOf(data), loaded: true });
+        takeLayoutProbe(data.nodes);
+        set({ ...snapshotOf(data), loaded: true, undo: layoutUndo });
       } catch (e) {
         const data = await createSampleData();
         set({
@@ -475,9 +523,18 @@ export const useCosmos = create<CosmosState>((set, get) => {
       persist();
       // 復元・同期したデータが古いと、直したはずの初期セットの文が壊れたまま戻るので、直しを当て直す
       const restored = get().statements;
-      void repairStarterText(snapshotOf(get())).then(({ data: fixed, changed }) => {
-        if (changed === 0 || get().statements !== restored) return; // その間に編集されていたら触らない
-        set({ ...fixed });
+      void repairStarterText(snapshotOf(get())).then(async ({ data: fixed, changed }) => {
+        if (get().statements !== restored) return; // その間に編集されていたら触らない
+        if (changed > 0) {
+          set({ ...fixed });
+          persist();
+        }
+        // 古い並べ方のデータが戻ってきたら、分野ごとの星団に並べ直す（src/data/relayout.ts）
+        const nodes = get().nodes;
+        if (!looksOldLayout(nodes)) return;
+        const { data: laid, moved } = relayoutStarter({ version: 2, ...snapshotOf(get()) }, await freshStarter());
+        if (moved === 0 || get().nodes !== nodes) return;
+        set({ nodes: laid.nodes });
         persist();
       });
     },
@@ -549,7 +606,8 @@ export const useCosmos = create<CosmosState>((set, get) => {
     },
 
     moveNode(id, position, shouldPersist) {
-      set((s) => ({ nodes: s.nodes.map((n) => (n.id === id ? { ...n, position } : n)) }));
+      // 指を離したとき（保存するとき）に、自分で動かした星として印を付ける
+      set((s) => ({ nodes: s.nodes.map((n) => (n.id === id ? { ...n, position, ...(shouldPersist ? { placedByHand: true } : {}) } : n)) }));
       if (shouldPersist) persist();
     },
 

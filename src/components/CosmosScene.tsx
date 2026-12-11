@@ -11,6 +11,7 @@ import { sceneApi } from '../lib/sceneApi';
 import { labelPool, labelSlots, labelWidth } from '../lib/labelRegistry';
 import { displayName, mentionEdgesFor, type MentionEdge } from '../lib/knowledge';
 import { SelectionMarkers, StarField, StarPicker } from './StarField';
+import { CategoryLabelProjector, categoryLabelBoxes } from './CategoryLabels';
 import { neighborIds } from '../lib/neighbors';
 import { hiddenStarIds, isOwnStar } from '../lib/ownStars';
 import { lineFilterStarIds, pairKey, useLinkTypes, type LineKind } from '../lib/linkTypes';
@@ -34,12 +35,25 @@ function MentionSegments({ edges, byId, dashed, dim, color = '#c9d6ff', boost = 
   }, [geometry, dashed]);
   // 線が多いほど1本ずつを薄くする（宇宙が灰色の網のようにならないように）
   const fade = Math.min(1, Math.max(0.15, 200 / Math.max(1, edges.length)));
+  const opacity = Math.min(1, (dim ? 0.05 : dashed ? 0.16 : 0.18) * fade * boost);
+  // 遠くへ引くほど線を薄くする（引くと線が画面に重なり合って、星団のすき間が灰色に埋まってしまうため）
+  const base = useRef(0);
+  useFrame(({ camera, controls }) => {
+    const m = ref.current?.material as THREE.Material | undefined;
+    const c = controls as unknown as OrbitControlsImpl | null;
+    if (!m || !c) return;
+    const d = camera.position.distanceTo(c.target);
+    if (!base.current) base.current = d;
+    const k = Math.max(1, d / base.current);
+    const next = opacity / Math.pow(k, 1.3);
+    if (Math.abs(m.opacity - next) > 1e-4) m.opacity = next;
+  });
   return (
     <lineSegments ref={ref} geometry={geometry}>
       {dashed ? (
-        <lineDashedMaterial color={color} transparent opacity={Math.min(1, (dim ? 0.05 : 0.16) * fade * boost)} dashSize={0.25} gapSize={0.2} depthWrite={false} />
+        <lineDashedMaterial color={color} transparent opacity={opacity} dashSize={0.25} gapSize={0.2} depthWrite={false} />
       ) : (
-        <lineBasicMaterial color={color} transparent opacity={Math.min(1, (dim ? 0.05 : 0.18) * fade * boost)} depthWrite={false} />
+        <lineBasicMaterial color={color} transparent opacity={opacity} depthWrite={false} />
       )}
     </lineSegments>
   );
@@ -348,6 +362,8 @@ function LabelProjector() {
     const placed: { x1: number; x2: number; y1: number; y2: number }[] = [
       { x1: -1e4, x2: 1e4, y1: -1e4, y2: 78 },
       { x1: -1e4, x2: 1e4, y1: size.height - 84, y2: 1e4 },
+      // 分野の名前が出ている場所には、星の名前を重ねない
+      ...categoryLabelBoxes,
     ];
     const chosen: Cand[] = [];
     for (const c of cands) {
@@ -436,6 +452,7 @@ function CameraFit() {
     controls.target.set(c[0], c[1], c[2]);
     // 最初は宇宙の一部を近くから見せる（全体はピンチで縮めると見える）
     camera.position.set(c[0], c[1] + r * 0.15, c[2] + r * 1.15);
+    // 引ける距離の上限は宇宙の大きさで決める（OrbitControls の属性で決めると、画面を描き直すたびに元に戻ってしまう）
     controls.maxDistance = Math.max(90, r * 5);
     camera.far = Math.max(500, r * 12);
     camera.updateProjectionMatrix();
@@ -494,12 +511,14 @@ export function CosmosScene() {
       <StarField connected={connectedIds} />
       <SelectionMarkers />
       <StarPicker />
-      <OrbitControls makeDefault enableDamping dampingFactor={0.08} rotateSpeed={0.7} minDistance={2} maxDistance={400} />
+      <OrbitControls makeDefault enableDamping dampingFactor={0.08} rotateSpeed={0.7} minDistance={2} />
       <CameraFit />
       <OwnOnlyFit />
       <FocusRig />
       <ViewShift />
       <FogRig />
+      {/* 分野の名前を先に置き、星の名前はその場所をよけて置く（毎コマ、この順に計算される） */}
+      <CategoryLabelProjector />
       <LabelProjector />
       <SceneBridge />
     </Canvas>
