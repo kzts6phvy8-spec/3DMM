@@ -84,6 +84,14 @@ button.danger { color: var(--danger); }
   user-select: none; -webkit-user-select: none;
 }
 .star-label.is-unknown { color: var(--muted); font-style: italic; background: rgba(5, 6, 15, 0.35); }
+.category-label-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+/* 分野の名前（星団の真ん中に大きく。押せない・星の名前より奥に見えるように控えめに） */
+.category-label {
+  position: absolute; left: 0; top: 0; will-change: transform; white-space: nowrap;
+  font-weight: 700; letter-spacing: 0.12em; pointer-events: none;
+  text-shadow: 0 0 12px rgba(5, 6, 15, 0.9), 0 0 3px rgba(5, 6, 15, 0.9);
+  user-select: none; -webkit-user-select: none;
+}
 .star-label.is-selected { font-weight: 700; background: rgba(127, 184, 255, 0.3); }
 
 .sheet {

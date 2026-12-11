@@ -7,6 +7,7 @@ import { NodeForm } from './components/NodeForm';
 import { RelationForm } from './components/RelationForm';
 import { StatementForm } from './components/StatementForm';
 import { LabelLayer } from './components/LabelLayer';
+import { CategoryLabelLayer } from './components/CategoryLabels';
 import { StreakCard } from './components/StreakCard';
 import { WelcomeCard, isFirstVisit } from './components/WelcomeCard';
 import { SyncConflictDialog } from './components/SyncConflictDialog';
@@ -55,6 +56,7 @@ export default function App() {
       {has3d ? (
         <SceneErrorBoundary fallback={<NodeList />}>
           <CosmosScene />
+          <CategoryLabelLayer />
           <LabelLayer />
         </SceneErrorBoundary>
       ) : (

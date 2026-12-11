@@ -192,6 +192,9 @@ src/
   storage/repository.ts   保存処理（IndexedDB）と旧形式からの移行
   store/useCosmos.ts      アプリの状態と操作（Zustand）
   data/buildDataset.ts    初期データを [[名前]] 形式から組み立てる
+  lib/clusterLayout.ts    初期セットの星の配置（2026-12-11 あなたが決定）。分野ごとの星団に分け、つながりの多い分野どうしを隣に置く（多次元尺度構成法）。大きな分野は中のつながりで小星団に分ける。同じデータなら毎回同じ配置
+  data/relayout.ts        使っている端末を新しい配置に1回だけ並べ直す（useCosmos の LAYOUT_FLAG）。自分の星・まだ知らない星・自分で動かした星（placedByHand。ドラッグで付く）は、近くにあった初期セットの星について行く。復元・同期で古い配置が戻ったときも当て直す
+  components/CategoryLabels.tsx 分野の名前を星団の真ん中に出す（宇宙の外まで引いたときだけ。星を開いている間・絞り込み中は出さない）
   data/vital.json         初期セット第3弾（Wikipedia基本1000項目。scripts/build_vital.py で作成）
   data/vital10k.json      初期セット第4弾（Wikipedia「1万の項目」から約8,700個。scripts/build_vital10k.py で作成）
   data/applyRefresh.ts    初期セットの文の作り直し（Wikipediaの今の記事に合わせる）を端末に1回だけ反映する。差し替え一覧は data/refresh/<年-月>.json（置くだけで読み込まれる）。手順は docs/process/wikipedia-refresh.md。復元・同期で古いデータに戻ったときのため、復元・同期のあとにも文字の壊れた文の直しと差し替え一覧を当て直す（useCosmos の repairStarterText。2026-12-09）

@@ -3,6 +3,7 @@
 // 登録されていない名前は「まだ知らない星」として自動で作る。
 import type { CosmosData, KnowledgeNode, Relation, RelationType, Source, SourceType, StarKind, Statement, Vec3 } from '../types';
 import { displayName } from '../lib/knowledge';
+import { clusterLayout, type LayoutLink } from '../lib/clusterLayout';
 
 export interface SourceSpec {
   key: string;
@@ -99,7 +100,7 @@ export function buildDataset(spec: DatasetSpec): CosmosData {
     return idOf(`src-${key}`);
   };
 
-  const layout = clusterLayout(spec.stars);
+  const layout = clusterLayout(spec.stars, linksOf(spec.stars)).positions;
   const nodes: KnowledgeNode[] = spec.stars.map((s, i) => ({
     id: idOf(s.key),
     status: 'known',
@@ -188,105 +189,20 @@ export function buildDataset(spec: DatasetSpec): CosmosData {
   return { version: 2, nodes, statements, sources, relations };
 }
 
-/** 文字列から決まった疑似乱数を作る（毎回同じ配置にするため） */
-function seeded(text: string): () => number {
-  let h = 2166136261;
-  for (const ch of text) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
-  return () => {
-    h = Math.imul(h ^ (h >>> 15), 2246822507);
-    h = Math.imul(h ^ (h >>> 13), 3266489909);
-    return ((h ^= h >>> 16) >>> 0) / 4294967296;
-  };
-}
-
-/**
- * 座標の指定がない星を、カテゴリーごとのまとまり（星団）に分けて置く。
- * 同じ分野の星は近くに、違う分野は離れた場所に集まる。
- */
-function clusterLayout(stars: StarSpec[]): Vec3[] {
-  const categories = [...new Set(stars.map((s) => s.category))];
-  const counts = new Map<string, number>();
-  for (const s of stars) counts.set(s.category, (counts.get(s.category) ?? 0) + 1);
-  const centers = new Map<string, Vec3>();
-  // 星団の大きさは星の数に合わせ、星団どうしが重ならない距離に中心を並べる
-  const spreadOf = (c: string) => 4 + Math.sqrt(counts.get(c) ?? 1) * 1.8;
-  const R = 10 + Math.sqrt(stars.length) * 1.8;
-  categories.forEach((c, i) => {
-    // カテゴリーの中心を球面上に均等に並べる
-    const y = categories.length === 1 ? 0 : 1 - (2 * i) / (categories.length - 1);
-    const r = Math.sqrt(Math.max(0, 1 - y * y));
-    const theta = i * 2.399;
-    centers.set(c, [Math.cos(theta) * r * R, y * R * 0.75, Math.sin(theta) * r * R]);
+/** 記述の [[名前]] から、星どうしのつながり（星の番号の組）を作る。配置を決めるために使う */
+export function linksOf(stars: StarSpec[]): LayoutLink[] {
+  const byName = new Map<string, number>();
+  stars.forEach((s, i) => {
+    const names = [s.qualifier ? `${s.title}（${s.qualifier}）` : s.title, s.title, ...(s.aliases ?? [])];
+    for (const name of names) if (!byName.has(name)) byName.set(name, i);
   });
-  const pos: Vec3[] = stars.map((s) => {
-    if (s.position) return [...s.position] as Vec3;
-    const rand = seeded(s.key);
-    const c = centers.get(s.category)!;
-    const sp = spreadOf(s.category);
-    // 星団の中に、球状に散らす
-    const u = rand() * 2 - 1;
-    const th = rand() * Math.PI * 2;
-    const rr = Math.cbrt(rand()) * sp;
-    const ru = Math.sqrt(1 - u * u);
-    return [c[0] + Math.cos(th) * ru * rr, c[1] + u * rr * 0.8, c[2] + Math.sin(th) * ru * rr];
+  const links: LayoutLink[] = [];
+  stars.forEach((s, i) => {
+    for (const st of s.statements)
+      for (const m of st.text.matchAll(NAME_LINK_RE)) {
+        const j = byName.get(m[1]);
+        if (j !== undefined && j !== i) links.push([i, j]);
+      }
   });
-  // 近すぎる星を少しずつ押し離す（格子に分けて、近くの星どうしだけを比べる）
-  // 星が1万個あっても速いように、格子の番地は文字列ではなく数値で表し、計算の途中で配列を作らない
-  const MIN = 3.0;
-  // 番地 (x, y, z) を1つの数にする。各軸 ±16384 マスまで（宇宙の大きさに対して十分）。2の53乗を超えないので、別の番地が同じ数にならない
-  const OFF = 1 << 14;
-  const keyOf = (x: number, y: number, z: number) => ((x + OFF) * 2 ** 15 + (y + OFF)) * 2 ** 15 + (z + OFF);
-  const fixed = stars.map((st) => !!st.position);
-  for (let iter = 0; iter < 30; iter++) {
-    const grid = new Map<number, number[]>();
-    for (let i = 0; i < pos.length; i++) {
-      const k = keyOf(Math.floor(pos[i][0] / MIN), Math.floor(pos[i][1] / MIN), Math.floor(pos[i][2] / MIN));
-      const list = grid.get(k);
-      if (list) list.push(i);
-      else grid.set(k, [i]);
-    }
-    let moved = false;
-    for (let i = 0; i < pos.length; i++) {
-      // 格子の番地は、この回の初めの位置で決める（押し離して動いても同じ番地のまま比べる）
-      const x0 = Math.floor(pos[i][0] / MIN);
-      const y0 = Math.floor(pos[i][1] / MIN);
-      const z0 = Math.floor(pos[i][2] / MIN);
-      for (let dx = -1; dx <= 1; dx++)
-        for (let dy = -1; dy <= 1; dy++)
-          for (let dz = -1; dz <= 1; dz++) {
-            const list = grid.get(keyOf(x0 + dx, y0 + dy, z0 + dz));
-            if (!list) continue;
-            for (const j of list) {
-              if (j <= i) continue;
-              const d0 = pos[j][0] - pos[i][0];
-              const d1 = pos[j][1] - pos[i][1];
-              const d2 = pos[j][2] - pos[i][2];
-              const len = Math.hypot(d0, d1, d2) || 0.01;
-              if (len >= MIN) continue;
-              const push = (MIN - len) / 2 / len;
-              moved = true;
-              if (!fixed[i]) {
-                pos[i][0] -= d0 * push;
-                pos[i][1] -= d1 * push;
-                pos[i][2] -= d2 * push;
-              }
-              if (!fixed[j]) {
-                pos[j][0] += d0 * push;
-                pos[j][1] += d1 * push;
-                pos[j][2] += d2 * push;
-              }
-            }
-          }
-    }
-    if (!moved) break;
-  }
-  // 全体の中心を原点にそろえる（カメラが宇宙の中心を向くように）
-  const free = pos.filter((_, i) => !stars[i].position);
-  if (free.length) {
-    const c = [0, 1, 2].map((k) => free.reduce((sum, p) => sum + p[k], 0) / free.length);
-    pos.forEach((p, i) => {
-      if (!stars[i].position) for (let k = 0; k < 3; k++) p[k] -= c[k];
-    });
-  }
-  return pos;
+  return links;
 }
